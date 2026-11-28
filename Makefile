@@ -27,15 +27,18 @@ $(BUILD)/libnvidia-ml.so.1: tests/mock_nvml.c | $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -fPIC -shared $< -o $@
 $(BUILD)/test-credential: tests/test_credential.c src/gpu_telemetry.c | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(SSH_CFLAGS) $< -o $@ $(SSH_LIBS) -ldl
-$(BUILD)/sensor_gpu.so: src/sensor_gpu.c src/heartbeat.c include/heartbeat.h | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -fPIC -fvisibility=hidden -shared -Wl,--no-undefined src/sensor_gpu.c src/heartbeat.c -o $@
+$(BUILD)/sensor_gpu.so: src/sensor_gpu.c src/heartbeat.c src/file_metadata.c include/heartbeat.h include/file_metadata.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -fPIC -fvisibility=hidden -shared -Wl,--no-undefined src/sensor_gpu.c src/heartbeat.c src/file_metadata.c -o $@
 $(BUILD)/test-heartbeat: tests/test_heartbeat.c src/heartbeat.c include/heartbeat.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) tests/test_heartbeat.c src/heartbeat.c -o $@
 $(BUILD)/test-sensor-exports: tests/test_sensor_exports.c | $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) $< -o $@ -ldl
-test: all sensor $(BUILD)/test-heartbeat $(BUILD)/test-sensor-exports $(BUILD)/test-policy $(BUILD)/libnvidia-ml.so.1 $(BUILD)/test-credential
+$(BUILD)/test-file-metadata: tests/test_file_metadata.c src/file_metadata.c include/file_metadata.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) tests/test_file_metadata.c src/file_metadata.c -o $@
+test: all sensor $(BUILD)/test-file-metadata $(BUILD)/test-heartbeat $(BUILD)/test-sensor-exports $(BUILD)/test-policy $(BUILD)/libnvidia-ml.so.1 $(BUILD)/test-credential
 	$(BUILD)/test-credential
 	$(BUILD)/test-heartbeat
+	$(BUILD)/test-file-metadata
 	$(BUILD)/test-sensor-exports $(BUILD)/sensor_gpu.so
 	$(BUILD)/test-policy
 	LD_LIBRARY_PATH="$(abspath $(BUILD))" $(BUILD)/gpu-telemetry --count 2 --interval 1 > $(BUILD)/sample.log

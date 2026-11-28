@@ -1,6 +1,7 @@
 /* Experimental, read-only iMana chip interface. No fan commands. */
 #define _POSIX_C_SOURCE 200809L
 #include "heartbeat.h"
+#include "file_metadata.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -24,10 +25,10 @@ static void leave(void) { __sync_lock_release(&locked); }
 static int bounded_read(const char *path, char *buf, size_t max, size_t *n, int type) {
     int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) return 0;
-    struct stat st;
-    if (fstat(fd, &st) || !S_ISREG(st.st_mode) ||
-        (type == 1 && (st.st_mode & 077)) ||
-        (type == 2 && (st.st_uid != 0 || (st.st_mode & 022)))) {
+    unsigned mode, uid;
+    if (imgt_file_metadata(fd, &mode, &uid) || !S_ISREG(mode) ||
+        (type == 1 && (mode & 077)) ||
+        (type == 2 && (uid != 0 || (mode & 022)))) {
         close(fd);
         return 0;
     }

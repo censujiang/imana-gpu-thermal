@@ -24,7 +24,7 @@ The reference root filesystem is read-only cramfs. The native executable contain
     make sensor
     make test
 
-The native test checks strict parsing, heartbeat timeout, qualification and exported symbol presence. CI also cross-builds the ARMv5TE soft-float candidate sensor_gpu.so and records ELF attributes, dynamic dependencies and symbol versions. Modern cross-toolchain glibc symbols (notably fstat) may exceed the old firmware's ABI. The artifact is experimental regardless of CI status.
+The native test checks strict parsing, heartbeat timeout, qualification and exported symbol presence. CI also cross-builds the ARMv5TE soft-float candidate sensor_gpu.so and records ELF attributes, dynamic dependencies and symbol versions. The reference loader and libc are ARM EABI5, glibc 2.8 (GLIBC_2.4–2.8). The initial CI artifact imported __fstat64_time64@GLIBC_2.34. The ARM adapter now obtains file mode and UID using the kernel fstat64 ABI via libc syscall(), avoiding modern time64 structures. CI rejects newer glibc symbol versions and exercises the ARM metadata adapter under QEMU. This does not establish actual old-kernel behavior, complete loader compatibility or vendor callback semantics. The artifact is experimental regardless of CI status.
 
 ## Before BMC deployment
 
