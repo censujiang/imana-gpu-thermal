@@ -24,7 +24,10 @@ $(BUILD)/test-policy: tests/test_policy.c $(BUILD)/libthermal-policy.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $^ -o $@
 $(BUILD)/libnvidia-ml.so.1: tests/mock_nvml.c | $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -fPIC -shared $< -o $@
-test: all $(BUILD)/test-policy $(BUILD)/libnvidia-ml.so.1
+$(BUILD)/test-credential: tests/test_credential.c src/gpu_telemetry.c | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(SSH_CFLAGS) $< -o $@ $(SSH_LIBS) -ldl
+test: all $(BUILD)/test-policy $(BUILD)/libnvidia-ml.so.1 $(BUILD)/test-credential
+	$(BUILD)/test-credential
 	$(BUILD)/test-policy
 	LD_LIBRARY_PATH="$(abspath $(BUILD))" $(BUILD)/gpu-telemetry --count 2 --interval 1 > $(BUILD)/sample.log
 	awk 'NF != 10 || $$1 != "IMGT1" || $$5 !~ /^[0-9]+$$/ || $$6 != 42 || $$7 != 125000 {exit 1} END {if (NR != 2) exit 1}' $(BUILD)/sample.log

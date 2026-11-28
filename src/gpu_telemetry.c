@@ -171,12 +171,42 @@ static void erase(char *s, size_t n) {
     volatile char *p = s;
     while (n--) *p++ = 0;
 }
+/* systemd LoadCredential can grant a named user ACL, whose mask appears as
+ * group-read in st_mode. Accept that only for the service's own credential.
+ * Arbitrary password files retain the original strict 0600/0400 rule. */
+static int managed_credential(const char *path) {
+    const char *dir = getenv("CREDENTIALS_DIRECTORY");
+    const char prefix[] = "/run/credentials/";
+    if (!dir || strncmp(dir, prefix, sizeof prefix - 1)) return 0;
+    const char *unit = dir + sizeof prefix - 1;
+    if (!*unit || strchr(unit, '/') || !strcmp(unit, ".") || !strcmp(unit, "..")) return 0;
+    size_t n = strlen(dir);
+    return !strncmp(path, dir, n) && !strcmp(path + n, "/bmc-password");
+}
+static int password_mode_ok(const char *path, const struct stat *st) {
+    if (!S_ISREG(st->st_mode) || (st->st_uid != geteuid() && st->st_uid != 0) ||
+        st->st_size <= 0 || st->st_size > 512) return 0;
+    if (!(st->st_mode & 077)) return 1;
+    /* Root-owned, read-only credential with ACL mask read. */
+    return managed_credential(path) && st->st_uid == 0 &&
+           (st->st_mode & 0777) == 0440;
+}
 static int password_read(const char *path, char out[513]) {
     int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
-    if (fd < 0) return -1;
+    if (fd < 0) {
+        fprintf(stderr, "Credential open failed: %s\n", strerror(errno));
+        return -1;
+    }
     struct stat st;
-    if (fstat(fd, &st) || !S_ISREG(st.st_mode) || (st.st_mode & 077) ||
-        (st.st_uid != geteuid() && st.st_uid != 0) || st.st_size <= 0 || st.st_size > 512) {
+    if (fstat(fd, &st)) {
+        fprintf(stderr, "Credential stat failed: %s\n", strerror(errno));
+        close(fd);
+        return -1;
+    }
+    if (!password_mode_ok(path, &st)) {
+        fprintf(stderr, "Credential metadata rejected: mode=%04o owner=%lu service_uid=%lu managed=%d\n",
+                (unsigned)(st.st_mode & 07777), (unsigned long)st.st_uid,
+                (unsigned long)geteuid(), managed_credential(path));
         close(fd);
         return -1;
     }
