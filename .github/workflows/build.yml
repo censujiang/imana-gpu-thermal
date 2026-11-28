@@ -21,16 +21,20 @@ jobs:
           ! bash install.sh --invalid-option
       - name: Build and test native
         run: make -j2 test
-      - name: Cross-build policy for ARMv5TE (experimental, not a BMC plugin)
+      - name: Cross-build ARMv5TE policy and experimental sensor candidate
         run: |
-          make BUILD=build/armv5 CC=arm-linux-gnueabi-gcc AR=arm-linux-gnueabi-ar CFLAGS='-O2 -march=armv5te -mfloat-abi=soft' policy
+          make BUILD=build/armv5 CC=arm-linux-gnueabi-gcc AR=arm-linux-gnueabi-ar CFLAGS='-O2 -march=armv5te -mfloat-abi=soft' policy sensor
           file build/armv5/policy-demo
           arm-linux-gnueabi-readelf -A build/armv5/policy-demo
+          file build/armv5/sensor_gpu.so
+          arm-linux-gnueabi-readelf -h -A -d -V -Ws build/armv5/sensor_gpu.so > build/armv5/sensor_gpu.elf.txt
+          cat build/armv5/sensor_gpu.elf.txt
       - name: Package
         run: |
           mkdir -p dist
           tar -czf dist/imana-gpu-thermal-linux-amd64.tar.gz -C build gpu-telemetry policy-demo libthermal-policy.a -C .. README.md README.zh-CN.md install.sh docs packaging include
           tar -czf dist/imana-gpu-thermal-policy-armv5te-experimental.tar.gz -C build/armv5 policy-demo libthermal-policy.a -C ../.. README.md README.zh-CN.md docs include
+          tar -czf dist/imana-gpu-thermal-sensor-armv5te-EXPERIMENTAL.tar.gz -C build/armv5 sensor_gpu.so sensor_gpu.elf.txt -C ../.. docs/bmc-plugin.md docs/protocol.md
           (cd dist && sha256sum *.tar.gz > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
@@ -53,4 +57,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
-        run: gh release create "$TAG" dist/* --repo "$REPO" --verify-tag --prerelease --title "$TAG" --notes "Experimental telemetry and policy library. No BMC plugin or fan-control deployment."
+        run: gh release create "$TAG" dist/* --repo "$REPO" --verify-tag --prerelease --title "$TAG" --notes "Experimental telemetry and policy library. Includes an experimental read-only BMC sensor candidate; not approved for BMC deployment."

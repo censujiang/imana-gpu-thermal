@@ -9,7 +9,7 @@ Experimental hybrid GPU thermal management for legacy Huawei iMana. Independent 
 - Native C/NVML collector for Linux, without Python, CUDA Toolkit or nvidia-smi subprocesses.
 - Optional SFTP heartbeat to /tmp/imana-gpu-thermal.v1 with pinned SSH host key.
 - Standalone C policy and simulator, cross-built for ARMv5TE soft-float.
-- **Native iMana sensor ABI, registration and cooling integration are not implemented. The ARM artifact is not an installable BMC plugin.**
+- **An experimental read-only sensor_gpu.so ABI candidate is now built for ARMv5TE. Native registration, legacy libc compatibility and cooling integration are not verified; do not load it on a production BMC.** See [BMC plugin notes](docs/bmc-plugin.md).
 
 Existing power-based cooling remains independent. This client collects, reports and simulates; it does not issue fan-control commands or modify GPU power limits, persistence mode or firmware.
 
@@ -129,7 +129,7 @@ Offline simulation only. Real cooling requires hardware validation, especially f
 
 ## CI and releases
 
-GitHub Actions builds amd64, tests policy and mock NVML, checks installer shell syntax, cross-builds ARMv5TE and uploads artifacts for master pushes and PRs. A v* tag creates a prerelease. The ARM build does not establish compatibility with legacy iMana libc, kernel or plugin ABI. Do not upload vendor files or real device identifiers to the public repository.
+GitHub Actions builds amd64, tests policy and mock NVML, checks installer shell syntax, cross-builds the ARMv5TE policy and experimental sensor candidate, records ELF metadata and uploads artifacts for master pushes and PRs. A v* tag creates a prerelease. The ARM build does not establish compatibility with legacy iMana libc, kernel or plugin ABI. Do not upload vendor files or real device identifiers to the public repository.
 
 ## BMC integration roadmap
 

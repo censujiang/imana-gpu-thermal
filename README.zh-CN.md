@@ -9,7 +9,7 @@
 - Linux 原生 C/NVML 采集器：无需 Python、CUDA Toolkit 或 nvidia-smi 子进程。
 - 可选 SFTP 心跳上传：固定目标 /tmp/imana-gpu-thermal.v1；校验 SSH 主机密钥，不修改固件。
 - 独立 C 温控策略库及命令行模拟器：支持 ARMv5TE soft-float 交叉构建。
-- **尚未实现 iMana 原厂传感器插件 ABI、传感器注册和原生 cooling 接入。ARM 产物不是可直接安装的 BMC 驱动。**
+- **已实现 ARMv5TE 实验性只读 sensor_gpu.so 候选模块，但旧版 libc 兼容性、传感器注册和原生 cooling 接入尚未验证，不得直接加载到生产 BMC。** 参见 [BMC 插件说明](docs/bmc-plugin.md)。
 
 现有原生功耗温控配置继续独立运行。本项目当前只采集、传输和模拟策略，不发送 IPMI 风扇控制命令。
 
@@ -131,7 +131,7 @@ NVIDIA 驱动提供 libnvidia-ml.so.1。采集器动态加载它，使用 GPU in
 
 ## CI / release
 
-GitHub Actions 在 master push / PR 上编译 amd64、测试策略和模拟 NVML、检查安装脚本语法、交叉编译 ARMv5TE 策略库/模拟器并上传构建产物。推送 v* 标签时创建预发布版。ARM Linux 交叉构建产物并不保证旧版 iMana libc/内核或插件 ABI 兼容。不要上传原厂文件或真实设备标识到公开仓库。
+GitHub Actions 在 master push / PR 上编译 amd64、测试策略和模拟 NVML、检查安装脚本语法、交叉编译 ARMv5TE 策略库/模拟器及实验性传感器模块，记录 ELF 依赖并上传构建产物。推送 v* 标签时创建预发布版。ARM Linux 交叉构建产物并不保证旧版 iMana libc/内核或插件 ABI 兼容。不要上传原厂文件或真实设备标识到公开仓库。
 
 ## BMC 集成路线
 
