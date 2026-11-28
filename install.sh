@@ -56,13 +56,63 @@ account=gpu-telemetry
 target=/usr/local/bin/gpu-telemetry
 stage=$(mktemp -d)
 checkdir=
-trap 'rm -rf -- "$stage"; if [[ -n $checkdir ]]; then rm -rf -- "$checkdir"; fi' EXIT
+restore_service=0
+cleanup() {
+    local rc=$?
+    if (( restore_service )); then
+        systemctl start "$unit" || printf '%s\n' "Could not restore previous service; run systemctl status $unit" >&2
+    fi
+    rm -rf -- "$stage"
+    if [[ -n $checkdir ]]; then rm -rf -- "$checkdir"; fi
+    return "$rc"
+}
+trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 say 'Experimental telemetry client only; no BMC plugin or fan control.' '仅安装实验性遥测客户端，不安装 BMC 插件或控制风扇。'
-if [[ -e $target || -e $unitdir/$unit || -e $conf/telemetry.env ]]; then
-    yesno 'Existing installation found. Upgrade/reconfigure?' '检测到已有安装，是否升级或重新配置？' n || exit 0
+existing=0
+if [[ -e $target || -e $unitdir/$unit || -e $conf/telemetry.env ]]; then existing=1; fi
+action=install
+if (( existing )); then
+    say '1) Update (keep configuration)   2) Reinstall / reconfigure   3) Uninstall   0) Exit' '1) 更新（保留配置）   2) 重新安装 / 配置   3) 卸载   0) 退出'
+    ask choice 'Action' '请选择操作' 1
+    case "$choice" in
+        1) action=update ;;
+        2) action=install ;;
+        3) action=uninstall ;;
+        0) exit 0 ;;
+        *) die 'Invalid action.' '无效操作。' ;;
+    esac
+else
+    say '1) Install   0) Exit' '1) 安装   0) 退出'
+    ask choice 'Action' '请选择操作' 1
+    case "$choice" in 1) ;; 0) exit 0;; *) die 'Invalid action.' '无效操作。';; esac
 fi
+if [[ $action == uninstall ]]; then
+    yesno 'Remove the client, service and stored BMC credentials? Dependencies and account are retained.' '删除客户端、服务及已保存的 BMC 凭据？系统依赖和账户将保留。' n || exit 0
+    if [[ -f $unitdir/$unit ]]; then
+        systemctl disable --now "$unit"
+    elif systemctl is-active --quiet "$unit"; then
+        die 'Unexpected active service; inspect it before uninstalling.' '存在未知来源的活动服务，请先检查。'
+    fi
+    rm -f -- "$target" "$unitdir/$unit" "$drop" "$conf/telemetry.env" "$conf/bmc-password"
+    rmdir "$unitdir/$unit.d" "$conf" 2>/dev/null || true
+    systemctl daemon-reload
+    systemctl reset-failed "$unit" 2>/dev/null || true
+    say 'Uninstalled. The BMC and NVIDIA driver were not modified.' '卸载完成，未修改 BMC 和 NVIDIA 驱动。'
+    exit 0
+fi
+if [[ $action == update ]]; then
+    [[ -x $target && -f $unitdir/$unit && -f $conf/telemetry.env ]] || die 'Incomplete installation; select reinstall instead.' '安装不完整，请选择重新安装。'
+    # Read only the GPU index from the generated environment file. Never source it.
+    config_line=$(cat "$conf/telemetry.env")
+    [[ $config_line =~ ^TELEMETRY_ARGS=\"--gpu[[:space:]]([0-9]{1,4})[[:space:]]--interval[[:space:]] ]] || die 'Custom or invalid configuration; use reinstall or manual update.' '自定义或无效配置，请重新安装或手动更新。'
+    gpu=$((10#${BASH_REMATCH[1]}))
+    (( gpu <= 1024 )) || die 'Invalid saved GPU index.' '保存的 GPU 序号无效。'
+    remote=0
+    autostart=0
+    args=()
+else
 ask gpu 'GPU index' 'GPU 序号' 0
 ask interval 'Sampling interval (seconds)' '采样间隔（秒）' 2
 [[ $gpu =~ ^[0-9]{1,4}$ ]] && (( 10#$gpu <= 1024 )) || die 'Invalid GPU index.' 'GPU 序号无效。'
@@ -73,9 +123,6 @@ args=(--gpu "$gpu" --interval "$interval")
 remote=0
 if yesno 'Enable experimental SFTP upload?' '是否启用实验性 SFTP 上报？' n; then
     yesno 'Confirmed BMC /tmp is RAM-backed, has space and supports atomic overwrite rename?' '已确认 BMC /tmp 位于 RAM、空间充足且支持原子覆盖重命名？' n || die 'Verify these conditions first.' '请先验证上述条件。'
-    if systemctl is-active --quiet "$unit"; then
-        die "Stop existing uploader first: systemctl stop $unit" "请先停止旧服务：systemctl stop $unit"
-    fi
     ask host 'BMC IP or DNS name' 'BMC IP 或域名' ''
     ask user 'BMC SSH username' 'BMC SSH 用户名' root
     ask pin 'Independently verified host key SHA256 (64 hex digits)' '独立核验的主机密钥 SHA256（64 位十六进制）' ''
@@ -94,6 +141,7 @@ if yesno 'Enable experimental SFTP upload?' '是否启用实验性 SFTP 上报�
 fi
 autostart=0
 if yesno 'Enable boot autostart and start now? (No stops/disables service)' '启用开机自启并立即启动？（否将停止并禁用服务）' y; then autostart=1; fi
+fi
 say 'Checking system dependencies...' '正在检查系统依赖……'
 apt_updated=0
 apt_refresh() {
@@ -155,8 +203,36 @@ chmod 0755 "$checkdir"
 install -m 0755 "$binary" "$checkdir/gpu-telemetry"
 say 'Testing NVML as service user...' '正在以服务账户测试 NVML……'
 runuser -u "$account" -- "$checkdir/gpu-telemetry" --gpu "$gpu" --count 1 || die 'NVML test failed; check driver and device permissions.' 'NVML 测试失败，请检查驱动和设备权限。'
+if [[ $action == update ]]; then
+    # Update only the executable; keep configuration, unit, credentials and boot state.
+    was_running=0
+    if systemctl is-active --quiet "$unit"; then was_running=1; fi
+    cp -p -- "$target" "$stage/previous-binary"
+    if (( was_running )); then systemctl stop "$unit"; fi
+    if ! install -m 0755 "$binary" "$target"; then
+        install -m 0755 "$stage/previous-binary" "$target"
+        if (( was_running )); then systemctl start "$unit"; fi
+        die 'Update failed; previous binary restored.' '更新失败，已恢复旧程序。'
+    fi
+    if (( was_running )); then
+        if ! systemctl start "$unit" || ! { sleep 3; systemctl is-active --quiet "$unit"; }; then
+            systemctl stop "$unit" || true
+            install -m 0755 "$stage/previous-binary" "$target"
+            systemctl reset-failed "$unit" 2>/dev/null || true
+            systemctl start "$unit"
+            die 'New binary failed startup; previous binary restored.' '新程序启动失败，已恢复旧程序。'
+        fi
+    fi
+    say 'Updated; existing configuration and service boot state retained.' '更新完成，保留原配置及开机自启状态。'
+    exit 0
+fi
+
 if (( remote )); then
     say 'Testing five SFTP heartbeats...' '正在测试五次 SFTP 心跳……'
+    if systemctl is-active --quiet "$unit"; then
+        systemctl stop "$unit"
+        restore_service=1
+    fi
     checkunit="imana-gpu-check-$$.service"
     systemd-run --quiet --wait --pipe --collect --unit="$checkunit" \
         --property="User=$account" --property="Group=$account" \
@@ -166,7 +242,9 @@ if (( remote )); then
         --password-file "/run/credentials/$checkunit/bmc-password" \
         || die 'SFTP preflight failed; existing configuration not replaced.' 'SFTP 预检失败，未替换已有配置。'
 fi
-systemctl stop "$unit" 2>/dev/null || true
+if [[ -f $unitdir/$unit ]]; then systemctl stop "$unit"; fi
+# Preflight succeeded; the following steps intentionally replace the old configuration.
+restore_service=0
 install -d -m 0755 /usr/local/bin "$unitdir/$unit.d"
 install -d -m 0700 "$conf"
 install -m 0755 "$binary" "$target"

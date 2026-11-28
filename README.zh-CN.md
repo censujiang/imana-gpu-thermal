@@ -39,7 +39,7 @@ wget -O install.sh https://raw.githubusercontent.com/censujiang/imana-gpu-therma
 
 启用 SFTP 前需独立验证 SSH 主机密钥 SHA256 十六进制指纹，并确认 BMC /tmp 位于 RAM、空间充足且支持原子覆盖重命名。密码输入不回显，保存在 root 专用 0600 文件中，由 systemd LoadCredential 传给服务，不进入命令行或环境变量。安装器支持密码认证；公钥认证见下文手动配置。
 
-脚本自动安装依赖、创建低权限服务账户、验证真实 NVML 访问；选择 SFTP 时测试五次上传，再替换服务配置。预检失败不会替换旧配置。若已有服务运行，重新配置 SFTP 前须先停止旧服务，避免同时上传。
+脚本自动安装依赖、创建低权限服务账户、验证真实 NVML 访问；选择 SFTP 时测试五次上传，再替换服务配置。预检失败不会替换旧配置。重新配置 SFTP 时安装器会临时停止旧服务，避免同时上传。
 
 ### 服务管理
 
@@ -50,9 +50,11 @@ sudo systemctl enable --now gpu-telemetry
 sudo systemctl disable --now gpu-telemetry
 ```
 
-更新或重新配置时重复执行上方一键安装命令即可；本地源码目录可先 git pull，再运行 sudo bash install.sh --local。配置位于 /etc/imana-gpu-thermal/，程序位于 /usr/local/bin/gpu-telemetry。心跳会记入 journal，按需设置日志保留策略。
+重复执行上方一键安装命令，选择语言后进入管理菜单。检测到已有安装时，可选 **1）更新（默认）**：只替换程序，保留配置、凭据、运行状态和开机自启设置；**2）重新安装 / 配置**：重新选择各项参数；**3）卸载**：确认后停止并禁用服务，移除本项目程序、服务配置和凭据；**0）退出**。本地源码目录可先 git pull，再运行 sudo bash install.sh --local。更新前验证 NVML，新程序启动失败时尝试恢复旧程序。重新配置 SFTP 时会临时停止旧服务，预检失败则恢复原服务。配置位于 /etc/imana-gpu-thermal/，程序位于 /usr/local/bin/gpu-telemetry。心跳会记入 journal，按需设置日志保留策略。
 
 ### 卸载 Linux 客户端
+
+在安装器菜单选择 3 即可，也可以手动执行以下命令：
 
 ```bash
 sudo systemctl disable --now gpu-telemetry

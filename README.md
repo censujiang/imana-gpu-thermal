@@ -39,7 +39,7 @@ First choose the language: 1 = English (default, press Enter), 2 = Simplified Ch
 
 Before enabling SFTP, independently verify the SSH host key SHA256 hex fingerprint and confirm the BMC /tmp is RAM-backed, has adequate space and supports atomic overwrite rename. Password entry is hidden; the password is stored in a root-only 0600 file and passed through systemd LoadCredential, not through arguments or environment variables. The installer supports password authentication; for key authentication see manual configuration below.
 
-The installer installs dependencies, creates a dedicated unprivileged account and validates actual NVML access. If SFTP is selected it tests five heartbeats before replacing the service configuration. A failed preflight does not replace existing configuration. Stop a running old service before SFTP reconfiguration to avoid concurrent writers.
+The installer installs dependencies, creates a dedicated unprivileged account and validates actual NVML access. If SFTP is selected it tests five heartbeats before replacing the service configuration. A failed preflight does not replace existing configuration. During SFTP reconfiguration, the installer temporarily stops an active old service to avoid concurrent writers.
 
 ### Service management
 
@@ -50,9 +50,11 @@ sudo systemctl enable --now gpu-telemetry
 sudo systemctl disable --now gpu-telemetry
 ```
 
-To update or reconfigure, repeat the quick installation command. For a local checkout, run git pull and sudo bash install.sh --local. Configuration is in /etc/imana-gpu-thermal/ and the executable is /usr/local/bin/gpu-telemetry. Each heartbeat is logged to the journal; configure retention as needed.
+Repeat the quick installation command to open the management menu (after language selection). An existing installation offers **1) Update (default)** — replace only the executable, keeping configuration, credentials, running state and boot settings; **2) Reinstall / reconfigure** — choose settings again; **3) Uninstall** — stop/disable the service and remove the executable, project-owned service configuration and stored credentials after confirmation; **0) Exit**. For a local checkout, run git pull and sudo bash install.sh --local. Updates preflight NVML and attempt to restore the previous executable if startup fails. Reconfiguration temporarily stops an active uploader during the SFTP preflight and restarts it if that preflight fails. Configuration is in /etc/imana-gpu-thermal/ and the executable is /usr/local/bin/gpu-telemetry. Each heartbeat is logged to the journal; configure retention as needed.
 
 ### Uninstall Linux client
+
+Select option 3 in the installer menu. The following manual commands are also available:
 
 ```bash
 sudo systemctl disable --now gpu-telemetry
