@@ -14,7 +14,7 @@ case "$#" in
     *) printf '%s\n' 'Usage: sudo bash install.sh [--local]' >&2; exit 2 ;;
 esac
 # Keep prompts separate from the script stream, including curl | bash usage.
-if ! { exec 3</dev/tty; } 2>/dev/null; then
+if ! { exec 3<>/dev/tty; } 2>/dev/null; then
     printf '%s\n' 'Interactive terminal required / 需要交互式终端。' >&2
     exit 1
 fi
@@ -33,6 +33,26 @@ yesno() {
     local answer
     ask answer "$1" "$2" "$3"
     case "$answer" in y|Y|yes|YES) return 0;; n|N|no|NO) return 1;; *) die 'Enter y or n.' '请输入 y 或 n。';; esac
+}
+read_password() {
+    local prompt key shown=0 mask
+    if [[ $lang == zh ]]; then prompt='BMC 密码（Ctrl+T 显示/隐藏）：'
+    else prompt='BMC password (Ctrl+T show/hide): '; fi
+    password=
+    printf '%s' "$prompt" >&3
+    while IFS= read -r -s -n 1 key <&3; do
+        case "$key" in
+            '') printf '\n' >&3; return 0 ;;
+            $'\024') shown=$((1-shown)) ;;
+            $'\177'|$'\010') if [[ -n $password ]]; then password=${password%?}; fi ;;
+            [[:cntrl:]]) continue ;;
+            *) if (( ${#password} < 512 )); then password+="$key"; fi ;;
+        esac
+        if (( shown )); then mask=$password
+        else printf -v mask '%*s' "${#password}" ''; mask=${mask// /*}; fi
+        printf '\r\033[2K%s%s' "$prompt" "$mask" >&3
+    done
+    return 1
 }
 [[ $EUID == 0 ]] || die 'Review this script, then run sudo bash install.sh.' '审阅脚本后执行 sudo bash install.sh。'
 [[ -d /run/systemd/system ]] || die 'Requires a running systemd instance.' '需要正在运行的 systemd。'
@@ -129,9 +149,7 @@ if yesno 'Enable experimental SFTP upload?' '是否启用实验性 SFTP 上报�
     [[ $host =~ ^[a-zA-Z0-9][a-zA-Z0-9.:-]{0,252}$ ]] || die 'Invalid host.' '地址无效。'
     [[ $user =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}$ ]] || die 'Invalid username.' '用户名无效。'
     [[ $pin =~ ^[a-fA-F0-9]{64}$ ]] || die 'Invalid fingerprint.' '指纹无效。'
-    if [[ $lang == zh ]]; then read -r -s -p 'BMC 密码（不回显）：' password <&3
-    else read -r -s -p 'BMC password (hidden): ' password <&3; fi
-    printf '\n'
+    read_password || die 'Password input interrupted.' '密码输入中断。'
     [[ -n $password ]] || die 'Empty password.' '密码不能为空。'
     printf '%s' "$password" > "$stage/bmc-password"
     unset password

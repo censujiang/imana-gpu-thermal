@@ -269,23 +269,53 @@ static int open_transport(transport *t, const options *o) {
     if (!t->sftp) { fputs("SFTP initialization failed\n", stderr); return -1; }
     return 0;
 }
+static void upload_error(transport *t, const char *stage, int rc) {
+    char *msg = NULL;
+    int len = 0;
+    int err = libssh2_session_last_error(t->session, &msg, &len, 0);
+    fprintf(stderr, "SFTP %s failed: rc=%d ssh=%d status=%lu%s%.*s\n",
+            stage, rc, err, libssh2_sftp_last_error(t->sftp),
+            msg && len > 0 ? " message=" : "", msg && len > 0 ? len : 0, msg ? msg : "");
+}
+static int atomic_rename(transport *t, const char *tmp) {
+    /* SFTP v3 standard RENAME cannot request replacement. OpenSSH's
+     * posix-rename extension provides atomic replacement instead.
+     * Resolve at runtime so older libssh2 builds remain usable. */
+    typedef int (*posix_rename_fn)(LIBSSH2_SFTP *, const char *, size_t,
+                                   const char *, size_t);
+    posix_rename_fn rename_posix = (posix_rename_fn)dlsym(RTLD_DEFAULT, "libssh2_sftp_posix_rename_ex");
+    if (rename_posix) {
+        int rc = rename_posix(t->sftp, tmp, strlen(tmp), TARGET, strlen(TARGET));
+        if (!rc) return 0;
+        if (rc != LIBSSH2_ERROR_SFTP_PROTOCOL ||
+            libssh2_sftp_last_error(t->sftp) != LIBSSH2_FX_OP_UNSUPPORTED) {
+            upload_error(t, "POSIX rename", rc);
+            return -1;
+        }
+    }
+    /* Legacy servers may implement overwrite via their standard rename.
+     * Never delete the destination, and never truncate it in place. */
+    int rc = libssh2_sftp_rename(t->sftp, tmp, TARGET);
+    if (rc) upload_error(t, "standard rename (POSIX extension unavailable)", rc);
+    return rc;
+}
 static int upload(transport *t, const char *session_id, const char *line, size_t len) {
     char tmp[128];
     int count = snprintf(tmp, sizeof tmp, TARGET ".%s.tmp", session_id);
     if (count < 0 || (size_t)count >= sizeof tmp) return -1;
     LIBSSH2_SFTP_HANDLE *h = libssh2_sftp_open(t->sftp, tmp,
         LIBSSH2_FXF_WRITE | LIBSSH2_FXF_CREAT | LIBSSH2_FXF_EXCL, 0600);
-    if (!h) return -1;
+    if (!h) { upload_error(t, "open temporary file", -1); return -1; }
     int ok = 1;
     size_t off = 0;
     while (off < len) {
         ssize_t n = libssh2_sftp_write(h, line + off, len - off);
-        if (n <= 0) { ok = 0; break; }
+        if (n <= 0) { upload_error(t, "write", (int)n); ok = 0; break; }
         off += (size_t)n;
     }
-    if (libssh2_sftp_close(h)) ok = 0;
-    if (ok && !libssh2_sftp_rename(t->sftp, tmp, TARGET)) return 0;
-    /* Never unlink the previous valid heartbeat or truncate it in place. */
+    int rc = libssh2_sftp_close(h);
+    if (rc) { upload_error(t, "close", rc); ok = 0; }
+    if (ok && !atomic_rename(t, tmp)) return 0;
     libssh2_sftp_unlink(t->sftp, tmp);
     return -1;
 }

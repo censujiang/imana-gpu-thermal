@@ -37,7 +37,7 @@ wget -O install.sh https://raw.githubusercontent.com/censujiang/imana-gpu-therma
 
 安装器第一步选择语言：1 = English（默认，直接回车），2 = 简体中文。随后选择 GPU 序号（默认 0）、采样间隔（默认 2 秒）、是否上报 SFTP（默认否）、是否开机自启并立即启动（默认是）。
 
-启用 SFTP 前需独立验证 SSH 主机密钥 SHA256 十六进制指纹，并确认 BMC /tmp 位于 RAM、空间充足且支持原子覆盖重命名。密码输入不回显，保存在 root 专用 0600 文件中，由 systemd LoadCredential 传给服务，不进入命令行或环境变量。安装器支持密码认证；公钥认证见下文手动配置。
+启用 SFTP 前需独立验证 SSH 主机密钥 SHA256 十六进制指纹，并确认 BMC /tmp 位于 RAM、空间充足且支持原子覆盖重命名。密码默认以星号显示（Ctrl+T 切换明文与隐藏），保存在 root 专用 0600 文件中，由 systemd LoadCredential 传给服务，不进入命令行或环境变量。安装器支持密码认证；公钥认证见下文手动配置。
 
 脚本自动安装依赖、创建低权限服务账户、验证真实 NVML 访问；选择 SFTP 时测试五次上传，再替换服务配置。预检失败不会替换旧配置。重新配置 SFTP 时安装器会临时停止旧服务，避免同时上传。
 
@@ -88,7 +88,7 @@ NVIDIA 驱动提供 libnvidia-ml.so.1。采集器动态加载它，使用 GPU in
 
     ./build/gpu-telemetry --host BMC_HOST --user BMC_USER --hostkey-sha256 HEX64 --password-file /run/credentials/bmc-password --ram-confirmed --count 5
 
-或者使用 --key /path/to/private_key（未加密的专用 SSH 密钥；BMC 必须原生支持公钥认证），可选 --pubkey /path/to/public_key。密码文件应由服务管理器或管理员安全提供，权限 0600 或更严，不要提交到 Git。客户端拒绝未经验证的主机密钥，不自动降低 SSH 算法安全性。旧版 iMana SSH 兼容性、SFTP 原子覆盖和资源消耗仍需实测。只使用一个上传客户端；不支持多写入者。
+或者使用 --key /path/to/private_key（未加密的专用 SSH 密钥；BMC 必须原生支持公钥认证），可选 --pubkey /path/to/public_key。密码文件应由服务管理器或管理员安全提供，权限 0600 或更严，不要提交到 Git。客户端拒绝未经验证的主机密钥，不自动降低 SSH 算法安全性。旧版 iMana SSH 兼容性、SFTP 原子覆盖和资源消耗仍需实测。建议 libssh2 1.11.1 或更新版本以支持 OpenSSH POSIX rename 扩展。只使用一个上传客户端；不支持多写入者。
 
 若 SFTP 失败，程序退出，systemd 可限速重试。旧心跳应由未来 BMC 适配器判断过期。当前没有 BMC 读取程序，不能凭上传成功认定温控有效。
 

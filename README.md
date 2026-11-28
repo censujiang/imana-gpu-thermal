@@ -37,7 +37,7 @@ Alternatively, download a successful artifact from [Actions](https://github.com/
 
 First choose the language: 1 = English (default, press Enter), 2 = Simplified Chinese. Then select GPU index (default 0), interval (default 2 seconds), SFTP upload (default no), and boot autostart with immediate startup (default yes).
 
-Before enabling SFTP, independently verify the SSH host key SHA256 hex fingerprint and confirm the BMC /tmp is RAM-backed, has adequate space and supports atomic overwrite rename. Password entry is hidden; the password is stored in a root-only 0600 file and passed through systemd LoadCredential, not through arguments or environment variables. The installer supports password authentication; for key authentication see manual configuration below.
+Before enabling SFTP, independently verify the SSH host key SHA256 hex fingerprint and confirm the BMC /tmp is RAM-backed, has adequate space and supports atomic overwrite rename. Password entry is masked with asterisks (Ctrl+T toggles visibility); the password is stored in a root-only 0600 file and passed through systemd LoadCredential, not through arguments or environment variables. The installer supports password authentication; for key authentication see manual configuration below.
 
 The installer installs dependencies, creates a dedicated unprivileged account and validates actual NVML access. If SFTP is selected it tests five heartbeats before replacing the service configuration. A failed preflight does not replace existing configuration. During SFTP reconfiguration, the installer temporarily stops an active old service to avoid concurrent writers.
 
@@ -91,7 +91,7 @@ Use the SHA256 hex digest of an independently trusted SSH public-key blob, not O
 
 Alternatively use --key /path/to/private_key and optionally --pubkey /path/to/public_key (dedicated unencrypted key; server must support public-key authentication). Keep credentials out of Git and use password file mode 0600 or stricter. For manual systemd configuration, use a key readable by the service account outside its protected home, or LoadCredential. See [unit](packaging/gpu-telemetry.service) and [example](packaging/gpu-telemetry.env.example).
 
-The client rejects unverified host keys and does not automatically weaken SSH algorithms. Legacy iMana SSH, rename semantics and resource usage require real hardware verification. Only one uploader per target is supported. On SFTP failure the client exits; systemd retries with limits. Successful uploads do not prove fan control.
+The client rejects unverified host keys and does not automatically weaken SSH algorithms. Legacy iMana SSH, rename semantics and resource usage require real hardware verification. libssh2 1.11.1 or newer is recommended for the OpenSSH POSIX rename extension; unsupported servers may reject repeated uploads. Only one uploader per target is supported. On SFTP failure the client exits; systemd retries with limits. Successful uploads do not prove fan control.
 
 ## Policy
 
