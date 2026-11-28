@@ -14,6 +14,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install compilers
         run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libssh2-1-dev gcc-arm-linux-gnueabi binutils-arm-linux-gnueabi
+      - name: Validate installer syntax
+        run: bash -n install.sh
       - name: Build and test native
         run: make -j2 test
       - name: Cross-build policy for ARMv5TE (experimental, not a BMC plugin)
@@ -24,8 +26,8 @@ jobs:
       - name: Package
         run: |
           mkdir -p dist
-          tar -czf dist/imana-gpu-thermal-linux-amd64.tar.gz -C build gpu-telemetry policy-demo libthermal-policy.a -C .. README.md docs packaging include
-          tar -czf dist/imana-gpu-thermal-policy-armv5te-experimental.tar.gz -C build/armv5 policy-demo libthermal-policy.a -C ../.. README.md docs include
+          tar -czf dist/imana-gpu-thermal-linux-amd64.tar.gz -C build gpu-telemetry policy-demo libthermal-policy.a -C .. README.md README.zh-CN.md install.sh docs packaging include
+          tar -czf dist/imana-gpu-thermal-policy-armv5te-experimental.tar.gz -C build/armv5 policy-demo libthermal-policy.a -C ../.. README.md README.zh-CN.md docs include
           (cd dist && sha256sum *.tar.gz > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:

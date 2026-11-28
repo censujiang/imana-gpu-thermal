@@ -1,88 +1,132 @@
 # iMana GPU Thermal
 
-面向旧版 Huawei iMana 的实验性 GPU 混合温控项目。独立原创实现，非华为官方软件。
+**English** | [简体中文](README.zh-CN.md)
 
-## 状态（0.1.0-alpha）
+Experimental hybrid GPU thermal management for legacy Huawei iMana. Independent project, not affiliated with Huawei.
 
-- Linux 原生 C/NVML 采集器：无需 Python、CUDA Toolkit 或 nvidia-smi 子进程。
-- 可选 SFTP 心跳上传：固定目标 /tmp/imana-gpu-thermal.v1；校验 SSH 主机密钥，不修改固件。
-- 独立 C 温控策略库及命令行模拟器：支持 ARMv5TE soft-float 交叉构建。
-- **尚未实现 iMana 原厂传感器插件 ABI、传感器注册和原生 cooling 接入。ARM 产物不是可直接安装的 BMC 驱动。**
+## Status (0.1.0-alpha)
 
-现有原生功耗温控配置继续独立运行。本项目当前只采集、传输和模拟策略，不发送 IPMI 风扇控制命令。
+- Native C/NVML collector for Linux, without Python, CUDA Toolkit or nvidia-smi subprocesses.
+- Optional SFTP heartbeat to /tmp/imana-gpu-thermal.v1 with pinned SSH host key.
+- Standalone C policy and simulator, cross-built for ARMv5TE soft-float.
+- **Native iMana sensor ABI, registration and cooling integration are not implemented. The ARM artifact is not an installable BMC plugin.**
 
-## 构建
+Existing power-based cooling remains independent. This client collects, reports and simulates; it does not issue fan-control commands or modify GPU power limits, persistence mode or firmware.
 
-Ubuntu / Debian:
+## Quick installation (Ubuntu / Debian)
 
-    sudo apt install build-essential pkg-config libssh2-1-dev
-    make
-    make test
+Run on the Linux host or VM that owns the GPU, not on iMana. First verify that the NVIDIA driver works and nvidia-smi detects the GPU.
 
-NVIDIA 驱动提供 libnvidia-ml.so.1。采集器动态加载它，使用 GPU index 0（可通过 --gpu 指定）。
+```bash
+sudo apt-get update
+sudo apt-get install -y git
+git clone https://github.com/censujiang/imana-gpu-thermal.git
+cd imana-gpu-thermal
+# Review install.sh before running / 审阅脚本后执行
+sudo bash install.sh
+```
 
-    ./build/gpu-telemetry --count 10
+Alternatively, download a successful artifact from [Actions](https://github.com/censujiang/imana-gpu-thermal/actions) or a published Linux amd64 archive from [Releases](https://github.com/censujiang/imana-gpu-thermal/releases), when available. Verify the archive against SHA256SUMS, extract it and run sudo bash install.sh in that directory. Prebuilt binaries require compatible glibc; build from source otherwise. The ARM archive is not the Ubuntu client.
 
-输出每两秒一条心跳，格式见 docs/protocol.md。使用 --interval 设定秒数，--count 0 持续运行。退出或采集失败时不产生新的有效心跳。
+First choose the language: 1 = English (default, press Enter), 2 = Simplified Chinese. Then select GPU index (default 0), interval (default 2 seconds), SFTP upload (default no), and boot autostart with immediate startup (default yes).
 
-## SFTP 上报（实验性）
+Before enabling SFTP, independently verify the SSH host key SHA256 hex fingerprint and confirm the BMC /tmp is RAM-backed, has adequate space and supports atomic overwrite rename. Password entry is hidden; the password is stored in a root-only 0600 file and passed through systemd LoadCredential, not through arguments or environment variables. The installer supports password authentication; for key authentication see manual configuration below.
 
-先确认目标 BMC 的 /tmp 确实在 RAM 文件系统、空间充足，且 SFTP 允许同目录原子覆盖重命名。不要将每两秒写入的遥测文件放在 Flash 上。首次测试建议只用 --count 5。
+The installer installs dependencies, creates a dedicated unprivileged account and validates actual NVML access. If SFTP is selected it tests five heartbeats before replacing the service configuration. A failed preflight does not replace existing configuration. Stop a running old service before SFTP reconfiguration to avoid concurrent writers.
 
-先通过已有、可信 SSH 主机密钥获得其原始公钥 SHA256 十六进制摘要（不是 OpenSSH 的 base64 表示）。例如在已验证的 known_hosts 中找到对应主机及算法的一行，将第三列 base64 解码，再计算 sha256sum。不要直接信任未经独立验证的 ssh-keyscan 结果。
+### Service management
 
-    ./build/gpu-telemetry --host BMC_HOST --user BMC_USER --hostkey-sha256 HEX64 --password-file /run/credentials/bmc-password --ram-confirmed --count 5
+```bash
+sudo systemctl status gpu-telemetry
+sudo journalctl -u gpu-telemetry -f
+sudo systemctl enable --now gpu-telemetry
+sudo systemctl disable --now gpu-telemetry
+```
 
-或者使用 --key /path/to/private_key（未加密的专用 SSH 密钥；BMC 必须原生支持公钥认证），可选 --pubkey /path/to/public_key。密码文件应由服务管理器或管理员安全提供，权限 0600 或更严，不要提交到 Git。客户端拒绝未经验证的主机密钥，不自动降低 SSH 算法安全性。旧版 iMana SSH 兼容性、SFTP 原子覆盖和资源消耗仍需实测。只使用一个上传客户端；不支持多写入者。
+To update, run git pull first, then sudo bash install.sh. Rerun the installer to reconfigure. Configuration is in /etc/imana-gpu-thermal/ and the executable is /usr/local/bin/gpu-telemetry. Each heartbeat is logged to the journal; configure retention as needed.
 
-若 SFTP 失败，程序退出，systemd 可限速重试。旧心跳应由未来 BMC 适配器判断过期。当前没有 BMC 读取程序，不能凭上传成功认定温控有效。
+### Uninstall Linux client
 
-## 策略
+```bash
+sudo systemctl disable --now gpu-telemetry
+sudo rm -f /usr/local/bin/gpu-telemetry /etc/systemd/system/gpu-telemetry.service
+sudo rm -f /etc/systemd/system/gpu-telemetry.service.d/10-credentials.conf
+sudo rm -f /etc/imana-gpu-thermal/telemetry.env /etc/imana-gpu-thermal/bmc-password
+sudo systemctl daemon-reload
+```
 
-默认采用更保守的 max(温度需求, 功耗需求)，不是允许温度上报覆盖功耗保护。
+The dedicated account and system dependencies are retained. No BMC changes are made, but the last heartbeat may remain; a future reader must detect its expiry.
 
-| 整机功耗 | GPU 策略需求 |
+## Manual build
+
+```bash
+sudo apt install build-essential pkg-config libssh2-1-dev
+make
+make test
+./build/gpu-telemetry --count 10
+```
+
+The NVIDIA driver provides libnvidia-ml.so.1, loaded dynamically. Choose the GPU with --gpu; --interval sets seconds and --count 0 runs continuously. See [protocol](docs/protocol.md). No new valid heartbeat is produced on exit or sampling failure.
+
+## Experimental SFTP
+
+Confirm RAM backing, space and atomic overwrite semantics before upload. Never write frequent heartbeats to flash. Test with --count 5 first.
+
+Use the SHA256 hex digest of an independently trusted SSH public-key blob, not OpenSSH's base64 fingerprint: decode the third field of a verified known_hosts entry from base64, then hash it with sha256sum. Match the algorithm negotiated by libssh2. Never trust unverified ssh-keyscan output.
+
+```bash
+./build/gpu-telemetry --host BMC_HOST --user BMC_USER \
+  --hostkey-sha256 HEX64 --password-file /path/to/protected-password \
+  --ram-confirmed --count 5
+```
+
+Alternatively use --key /path/to/private_key and optionally --pubkey /path/to/public_key (dedicated unencrypted key; server must support public-key authentication). Keep credentials out of Git and use password file mode 0600 or stricter. For manual systemd configuration, use a key readable by the service account outside its protected home, or LoadCredential. See [unit](packaging/gpu-telemetry.service) and [example](packaging/gpu-telemetry.env.example).
+
+The client rejects unverified host keys and does not automatically weaken SSH algorithms. Legacy iMana SSH, rename semantics and resource usage require real hardware verification. Only one uploader per target is supported. On SFTP failure the client exits; systemd retries with limits. Successful uploads do not prove fan control.
+
+## Policy
+
+The policy takes max(temperature demand, power demand), never overriding power protection with a lower temperature request.
+
+| System power | GPU cooling demand |
 |---|---:|
-| <180 W | 30% |
+| Below 180 W | 30% |
 | 180–219 W | 60% |
 | 220–259 W | 80% |
-| >=260 W | 100% |
+| 260 W or above | 100% |
 
-| 核心温度 | GPU 策略需求 |
+| GPU temperature | GPU cooling demand |
 |---|---:|
-| <35°C | 30% |
+| Below 35°C | 30% |
 | 35–39°C | 45% |
 | 40–44°C | 60% |
 | 45–49°C | 80% |
-| >=50°C | 100% |
+| 50°C or above | 100% |
 
-首次启动及未知显卡状态保守保护；连续三个不同且新鲜的有效样本进入温度模式，10 秒无有效新样本回退到功耗。升速立即、降速在候选需求连续保持较低 60 秒后才允许。未知功耗时请求 100%。不检测到显卡时不贡献额外 GPU 散热需求。所有百分比是请求值而非真实 PWM；原厂其它保护须取最大值。
+Conservative startup and unknown-device handling. Three distinct fresh samples qualify telemetry mode; after ten seconds without a fresh sample, fall back to power. Increase immediately, decrease after a lower demand persists for sixty seconds. Unknown power requests 100%. Confirmed GPU absence contributes no extra demand. Percentages are requests, not actual PWM; native cooling must preserve the maximum of all applicable protections.
 
-    ./build/policy-demo
-    # stdin: monotonic_s presence power_w temperature_c fresh_sample
-    # presence: 0=absent, 1=present, -1=unknown; power/temp=-1 unknown
-    # fresh_sample=1 only for a distinct, validated and recent heartbeat
-    # e.g.:
-    # 0 1 160 -1 0
-    # 1 1 180 36 1
-    # 3 1 180 36 1
-    # 5 1 180 36 1
+```bash
+./build/policy-demo
+# stdin: monotonic_s presence power_w temperature_c fresh_sample
+# presence: 0 absent, 1 present, -1 unknown; power/temp=-1 unknown
+# fresh_sample=1 only for a distinct validated recent heartbeat
+# 0 1 160 -1 0
+# 1 1 180 36 1
+# 3 1 180 36 1
+# 5 1 180 36 1
+```
 
-仅用于离线模拟。真实散热必须在硬件上验证，特别是被动散热显卡和单电源机器。此项目不关闭保护、不修改 CPLD、FPGA、BMC 固件、GPU 功耗上限或持久化模式。
+Offline simulation only. Real cooling requires hardware validation, especially for passive GPUs and single-PSU machines. No protection is disabled and no CPLD, FPGA or firmware is modified.
 
-## systemd
+## CI and releases
 
-参考 packaging/gpu-telemetry.service 和 packaging/gpu-telemetry.env.example。先仅本地采集，再手动验证 SFTP。服务默认以专用低权限用户运行；需允许其读取 NVIDIA 设备节点（组权限按实际系统配置）。仅在明确验证 RAM 路径及 SSH 兼容性后配置上报。
+GitHub Actions builds amd64, tests policy and mock NVML, checks installer shell syntax, cross-builds ARMv5TE and uploads artifacts for master pushes and PRs. A v* tag creates a prerelease. The ARM build does not establish compatibility with legacy iMana libc, kernel or plugin ABI. Do not upload vendor files or real device identifiers to the public repository.
 
-## CI / release
+## BMC integration roadmap
 
-GitHub Actions 在 master push / PR 上编译 amd64、测试策略和模拟 NVML、交叉编译 ARMv5TE 策略库/模拟器并上传构建产物。推送 v* 标签时创建预发布版。ARM Linux 交叉构建产物并不保证旧版 iMana libc/内核或插件 ABI 兼容。不要上传原厂文件或真实设备标识到公开仓库。
+1. Verify heartbeat transfer and overwrite semantics on a RAM-backed path.
+2. Verify module ABI, loading, SDR registration, failures and restart behavior via supported vendor extension mechanisms.
+3. Add an independent GPU Cooling Demand sensor without spoofing existing sensors.
+4. Integrate native Auto cooling while retaining other protections; test link loss, reboot, GPU removal, abnormal power, rapid heating and delayed cooldown.
 
-## BMC 集成路线
-
-1. 在 RAM 路径验证 SFTP 心跳传输和覆盖语义。
-2. 通过厂商允许的扩展接口验证模块 ABI、加载位置、SDR 注册、失败处理及重启后恢复。
-3. 新增独立 GPU Cooling Demand 传感器；不复用/伪造原有传感器。
-4. 原厂 Auto 合并其它散热策略；测试掉线、断电、GPU 移除、异常功耗、温度突升及冷却延迟。
-
-未完成上述验证前，不提供自动安装或固件替换脚本。
+No automatic BMC installation or firmware replacement is provided before these steps are verified.
