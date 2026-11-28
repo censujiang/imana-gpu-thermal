@@ -18,15 +18,22 @@
 在 GPU 所在 Linux 主机或虚拟机中执行，不在 iMana 中执行。先确认 NVIDIA 驱动正常，nvidia-smi 能识别显卡。
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y git
-git clone https://github.com/censujiang/imana-gpu-thermal.git
-cd imana-gpu-thermal
-# Review install.sh before running / 审阅脚本后执行
-sudo bash install.sh
+curl -fsSL https://raw.githubusercontent.com/censujiang/imana-gpu-thermal/master/install.sh -o install.sh && sudo bash install.sh
 ```
 
-也可从 [Actions](https://github.com/censujiang/imana-gpu-thermal/actions) 下载成功构建的 artifact，或从 [Releases](https://github.com/censujiang/imana-gpu-thermal/releases) 下载已发布的 Linux amd64 压缩包（如有）。使用随包 SHA256SUMS 校验后解压，在解压目录执行 sudo bash install.sh。预编译文件需要兼容的 glibc；不兼容时从源码构建。ARM 包不是 Ubuntu 客户端。
+无需手动安装 Git 或克隆仓库。安装器自动识别发行版，按需安装缺失依赖（包括 Git）、下载源码、编译客户端并配置 systemd。需要已有可用的 NVIDIA 驱动，不会自动安装或替换显卡驱动。支持使用 apt 和 systemd 的 Debian/Ubuntu 及其衍生发行版，其他发行版将明确提示暂不支持。
+
+[直接下载 install.sh](https://raw.githubusercontent.com/censujiang/imana-gpu-thermal/master/install.sh) · [查看脚本源码](https://github.com/censujiang/imana-gpu-thermal/blob/master/install.sh)
+
+如果没有 curl，可使用 wget：
+
+```bash
+wget -O install.sh https://raw.githubusercontent.com/censujiang/imana-gpu-thermal/master/install.sh && sudo bash install.sh
+```
+
+以 root 运行前建议先审阅下载的脚本。如果已下载源码或解压 Linux 发布包，可使用 `sudo bash install.sh --local`，无需再次克隆。
+
+也可从 [Actions](https://github.com/censujiang/imana-gpu-thermal/actions) 下载成功构建的 artifact，或从 [Releases](https://github.com/censujiang/imana-gpu-thermal/releases) 下载已发布的 Linux amd64 压缩包（如有）。使用随包 SHA256SUMS 校验后解压，在解压目录执行 sudo bash install.sh --local。预编译文件需要兼容的 glibc；不兼容时从源码构建。ARM 包不是 Ubuntu 客户端。
 
 安装器第一步选择语言：1 = English（默认，直接回车），2 = 简体中文。随后选择 GPU 序号（默认 0）、采样间隔（默认 2 秒）、是否上报 SFTP（默认否）、是否开机自启并立即启动（默认是）。
 
@@ -43,7 +50,7 @@ sudo systemctl enable --now gpu-telemetry
 sudo systemctl disable --now gpu-telemetry
 ```
 
-更新时先 git pull，再运行 sudo bash install.sh；重新运行可修改配置。配置位于 /etc/imana-gpu-thermal/，程序位于 /usr/local/bin/gpu-telemetry。心跳会记入 journal，按需设置日志保留策略。
+更新或重新配置时重复执行上方一键安装命令即可；本地源码目录可先 git pull，再运行 sudo bash install.sh --local。配置位于 /etc/imana-gpu-thermal/，程序位于 /usr/local/bin/gpu-telemetry。心跳会记入 journal，按需设置日志保留策略。
 
 ### 卸载 Linux 客户端
 

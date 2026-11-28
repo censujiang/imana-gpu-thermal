@@ -18,15 +18,22 @@ Existing power-based cooling remains independent. This client collects, reports 
 Run on the Linux host or VM that owns the GPU, not on iMana. First verify that the NVIDIA driver works and nvidia-smi detects the GPU.
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y git
-git clone https://github.com/censujiang/imana-gpu-thermal.git
-cd imana-gpu-thermal
-# Review install.sh before running / 审阅脚本后执行
-sudo bash install.sh
+curl -fsSL https://raw.githubusercontent.com/censujiang/imana-gpu-thermal/master/install.sh -o install.sh && sudo bash install.sh
 ```
 
-Alternatively, download a successful artifact from [Actions](https://github.com/censujiang/imana-gpu-thermal/actions) or a published Linux amd64 archive from [Releases](https://github.com/censujiang/imana-gpu-thermal/releases), when available. Verify the archive against SHA256SUMS, extract it and run sudo bash install.sh in that directory. Prebuilt binaries require compatible glibc; build from source otherwise. The ARM archive is not the Ubuntu client.
+No manual Git installation or clone is needed. The installer detects the distribution, installs only missing dependencies (including Git when required), downloads the source, builds the client and configures systemd. An existing NVIDIA driver is required; it will not install or replace the driver. Debian/Ubuntu and apt-based derivatives with systemd are supported; other distributions are rejected with an explanation.
+
+[Download install.sh directly](https://raw.githubusercontent.com/censujiang/imana-gpu-thermal/master/install.sh) · [Review the script](https://github.com/censujiang/imana-gpu-thermal/blob/master/install.sh)
+
+If curl is not installed, use wget instead:
+
+```bash
+wget -O install.sh https://raw.githubusercontent.com/censujiang/imana-gpu-thermal/master/install.sh && sudo bash install.sh
+```
+
+Review the downloaded script before running it as root. To install from a previously downloaded source tree or extracted Linux release archive without cloning, use `sudo bash install.sh --local`.
+
+Alternatively, download a successful artifact from [Actions](https://github.com/censujiang/imana-gpu-thermal/actions) or a published Linux amd64 archive from [Releases](https://github.com/censujiang/imana-gpu-thermal/releases), when available. Verify the archive against SHA256SUMS, extract it and run sudo bash install.sh --local in that directory. Prebuilt binaries require compatible glibc; build from source otherwise. The ARM archive is not the Ubuntu client.
 
 First choose the language: 1 = English (default, press Enter), 2 = Simplified Chinese. Then select GPU index (default 0), interval (default 2 seconds), SFTP upload (default no), and boot autostart with immediate startup (default yes).
 
@@ -43,7 +50,7 @@ sudo systemctl enable --now gpu-telemetry
 sudo systemctl disable --now gpu-telemetry
 ```
 
-To update, run git pull first, then sudo bash install.sh. Rerun the installer to reconfigure. Configuration is in /etc/imana-gpu-thermal/ and the executable is /usr/local/bin/gpu-telemetry. Each heartbeat is logged to the journal; configure retention as needed.
+To update or reconfigure, repeat the quick installation command. For a local checkout, run git pull and sudo bash install.sh --local. Configuration is in /etc/imana-gpu-thermal/ and the executable is /usr/local/bin/gpu-telemetry. Each heartbeat is logged to the journal; configure retention as needed.
 
 ### Uninstall Linux client
 
