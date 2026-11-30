@@ -1,5 +1,12 @@
 # iMana GPU Thermal
 
+> [!WARNING]
+> **NOT FOR PRODUCTION USE — INSUFFICIENTLY VALIDATED.**
+>
+> This repository is retained for experimental research and development only. Its BMC sensor integration, legacy firmware compatibility and end-to-end thermal protection have not been sufficiently verified. Do not deploy it in production, load the experimental sensor module on a production BMC, or rely on it for unattended cooling.
+>
+> For the simpler temperature-triggered iMana fan boost approach, see [iMana GPU Boost](https://github.com/censujiang/imana-gpu-boost). Verify hardware compatibility and cooling behavior before deployment; it is not a substitute for independent thermal protection.
+
 **English** | [简体中文](README.zh-CN.md)
 
 Experimental hybrid GPU thermal management for legacy Huawei iMana. Independent project, not affiliated with Huawei.
