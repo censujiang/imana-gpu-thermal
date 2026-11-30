@@ -1,5 +1,12 @@
 # iMana GPU Thermal
 
+> [!WARNING]
+> **生产环境不可用 — 未经充分验证。**
+>
+> 本仓库仅保留用于实验研究与开发。BMC 传感器接入、旧版固件兼容性及完整温控保护均未经充分验证。请勿在生产环境部署、向生产 BMC 加载实验性传感器模块，或依赖本项目进行无人值守散热控制。
+>
+> 如需更简单的 iMana GPU 温度触发风扇加速方案，请参见 [iMana GPU Boost](https://github.com/censujiang/imana-gpu-boost)。部署前仍须验证硬件兼容性及实际散热效果，不可替代独立的温度保护机制。
+
 [English](README.md) | **简体中文**
 
 面向旧版 Huawei iMana 的实验性 GPU 混合温控项目。独立原创实现，非华为官方软件。
